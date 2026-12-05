@@ -1,0 +1,110 @@
+/**
+ * Vidu S2 Realtime Editing client (server-only)
+ *
+ * POST https://api.vidu.com/live/s_editing/realtime
+ * Authorization: vda_<key>
+ *
+ * Never expose VIDU_API_KEY to the browser.
+ */
+
+const VIDU_API_BASE = process.env.VIDU_API_BASE ?? "https://api.vidu.com";
+const VIDU_API_KEY = process.env.VIDU_API_KEY;
+
+export type ViduCreateResponse = {
+  live: string; // live_id
+  client_secret: string;
+  rtc: {
+    token: string;
+    user_id: string;
+  };
+  render_uid: string;
+};
+
+export type ViduError = {
+  code: string;
+  message: string;
+};
+
+export async function createRealtimeSession(params: {
+  imageUrl: string; // public presigned URL
+  editingType?: string;
+}): Promise<ViduCreateResponse> {
+  if (!VIDU_API_KEY) {
+    throw new Error("VIDU_API_KEY is not configured");
+  }
+
+  const res = await fetch(`${VIDU_API_BASE}/live/s_editing/realtime`, {
+    method: "POST",
+    headers: {
+      Authorization: `Token ${VIDU_API_KEY.startsWith("Token ") ? VIDU_API_KEY.slice(6) : VIDU_API_KEY}`,
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({
+      image_url: params.imageUrl,
+      editing_type: params.editingType ?? "subject_replacement",
+    }),
+  });
+
+  if (!res.ok) {
+    const body = await res.text();
+    throw new Error(`Vidu create failed (${res.status}): ${body}`);
+  }
+
+  return res.json() as Promise<ViduCreateResponse>;
+}
+
+/**
+ * Hangup / end a live session on Vidu side.
+ * Idempotent — safe to call multiple times.
+ */
+export async function endRealtimeSession(liveId: string): Promise<void> {
+  if (!VIDU_API_KEY) return;
+
+  // Endpoint shape may vary — confirm against current Vidu docs during spike
+  const res = await fetch(`${VIDU_API_BASE}/live/s_editing/realtime/${liveId}/end`, {
+    method: "POST",
+    headers: {
+      Authorization: `Token ${VIDU_API_KEY.startsWith("Token ") ? VIDU_API_KEY.slice(6) : VIDU_API_KEY}`,
+    },
+  });
+
+  if (!res.ok && res.status !== 404) {
+    console.error(`Vidu end failed for ${liveId}: ${res.status}`);
+  }
+}
+
+/**
+ * Map common Vidu error codes to user-facing actions.
+ */
+export function mapViduError(code: string): {
+  userMessage: string;
+  shouldRefund: boolean;
+  hardStop: boolean;
+} {
+  switch (code) {
+    case "CreditInsufficient":
+      return {
+        userMessage: "Insufficient credits. Please top up to continue.",
+        shouldRefund: false,
+        hardStop: true,
+      };
+    case "NOT_READY":
+      return {
+        userMessage: "Service is warming up. Please try again in a moment.",
+        shouldRefund: true,
+        hardStop: true,
+      };
+    case "429":
+      return {
+        userMessage: "All slots are currently in use. You have been placed in a short queue.",
+        shouldRefund: false,
+        hardStop: false,
+      };
+    default:
+      return {
+        userMessage: "Something went wrong with the video service. You will not be charged for this attempt.",
+        shouldRefund: true,
+        hardStop: true,
+      };
+  }
+}

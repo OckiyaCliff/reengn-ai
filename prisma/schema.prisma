@@ -1,0 +1,289 @@
+// prisma/schema.prisma
+// Realtime Face-Swap Studio (reengn) — data model from PRD §9
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DATABASE_URL_UNPOOLED")
+}
+
+// ─── Auth & Users ───────────────────────────────────────────────────────────
+
+enum UserRole {
+  USER
+  ADMIN
+}
+
+enum UserStatus {
+  TRIAL
+  ACTIVE
+  SUSPENDED
+  CLOSED
+}
+
+model User {
+  id            String     @id @default(cuid())
+  email         String     @unique
+  emailVerified DateTime?
+  name          String?
+  image         String?
+  passwordHash  String?
+  role          UserRole   @default(USER)
+  status        UserStatus @default(TRIAL)
+  trialUsedAt   DateTime?
+  fingerprint   String?
+  createdAt     DateTime   @default(now())
+  updatedAt     DateTime   @updatedAt
+
+  accounts      Account[]
+  sessions      Session[]
+  balance       Balance?
+  ledger        LedgerEntry[]
+  purchases     Purchase[]
+  identities    Identity[]
+  liveSessions  LiveSession[]
+  adminActions  AdminAction[] @relation("AdminActor")
+  auditEvents   AuditEvent[]
+
+  @@index([status])
+  @@index([createdAt])
+}
+
+model Account {
+  id                String  @id @default(cuid())
+  userId            String
+  type              String
+  provider          String
+  providerAccountId String
+  refresh_token     String? @db.Text
+  access_token      String? @db.Text
+  expires_at        Int?
+  token_type        String?
+  scope             String?
+  id_token          String? @db.Text
+  session_state     String?
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([provider, providerAccountId])
+}
+
+model Session {
+  id           String   @id @default(cuid())
+  sessionToken String   @unique
+  userId       String
+  expires      DateTime
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model VerificationToken {
+  identifier String
+  token      String   @unique
+  expires    DateTime
+
+  @@unique([identifier, token])
+}
+
+// ─── Wallet & Ledger ────────────────────────────────────────────────────────
+
+model Balance {
+  userId        String   @id
+  creditsCached Int      @default(0) // hundredths of a credit (1 credit = 100 units)
+  updatedAt     DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+enum LedgerKind {
+  PURCHASE
+  GRANT
+  CONSUME
+  REFUND
+  ADMIN_ADJUST
+  EXPIRE
+  ADMIN_KILL
+}
+
+model LedgerEntry {
+  id        String     @id @default(cuid())
+  userId    String
+  sessionId String?
+  kind      LedgerKind
+  credits   Int        // positive = credit, negative = debit (in hundredths)
+  meta      Json?
+  createdAt DateTime   @default(now())
+
+  user        User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  liveSession LiveSession? @relation(fields: [sessionId], references: [id])
+
+  @@index([userId, createdAt])
+  @@index([sessionId])
+}
+
+model Pack {
+  id            String  @id @default(cuid())
+  minutes       Int
+  priceCents    Int
+  stripePriceId String?
+  active        Boolean @default(true)
+  currency      String  @default("usd") // usd | ngn
+  createdAt     DateTime @default(now())
+
+  purchases Purchase[]
+}
+
+enum PurchaseStatus {
+  PENDING
+  COMPLETED
+  FAILED
+  REFUNDED
+}
+
+model Purchase {
+  id            String         @id @default(cuid())
+  userId        String
+  packId        String
+  stripeSession String?
+  status        PurchaseStatus @default(PENDING)
+  createdAt     DateTime       @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  pack Pack @relation(fields: [packId], references: [id])
+
+  @@index([userId])
+  @@index([userId, createdAt])
+  @@index([stripeSession])
+}
+
+// ─── Identities ─────────────────────────────────────────────────────────────
+
+model Identity {
+  id              String   @id @default(cuid())
+  userId          String
+  name            String
+  sourceKey       String   // R2/S3 object key
+  presignedTtl    Int      @default(900) // seconds
+  isDefault       Boolean  @default(false)
+  faceDetected    Boolean  @default(false)
+  defaultScene    String?
+  defaultEditing  String?  @default("subject_replacement")
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  user         User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  liveSessions LiveSession[]
+
+  @@index([userId])
+}
+
+// ─── Live Sessions ──────────────────────────────────────────────────────────
+
+enum SessionState {
+  CREATED
+  WS_OPEN
+  READY
+  LIVE
+  ENDING
+  ENDED
+  FAILED
+}
+
+model LiveSession {
+  id            String       @id @default(cuid())
+  userId        String
+  identityId    String
+  liveId        String?      // Vidu live_id
+  connId        String?
+  renderUid     String?
+  clientSecret  String?      // short-lived, returned to browser
+  rtcToken      String?      @db.Text // AliRTC token from Vidu
+  rtcUserId     String?      // operator user_id from Vidu rtc payload
+  state         SessionState @default(CREATED)
+  editingType   String       @default("subject_replacement")
+  capSeconds    Int          @default(3600)
+  startedAt     DateTime?
+  ackAt         DateTime?    // billing clock starts here (conn_init_ack)
+  endedAt       DateTime?
+  billedSeconds Int          @default(0)
+  costCents     Int          @default(0)
+  errorCode     String?
+  lastHeartbeat DateTime?
+  createdAt     DateTime     @default(now())
+  updatedAt     DateTime     @updatedAt
+
+  user     User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  identity Identity      @relation(fields: [identityId], references: [id])
+  room     Room?
+  ledger   LedgerEntry[]
+
+  @@index([userId, state])
+  @@index([state, lastHeartbeat])
+  @@index([state, startedAt])
+  @@index([liveId])
+}
+
+// ─── Guest Rooms ────────────────────────────────────────────────────────────
+
+model Room {
+  id         String    @id @default(cuid())
+  sessionId  String    @unique
+  tokenHash  String    // HMAC of the signed token
+  expiresAt  DateTime
+  maxGuests  Int       @default(3)
+  revokedAt  DateTime?
+  createdAt  DateTime  @default(now())
+
+  session LiveSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  guests  Guest[]
+
+  @@index([tokenHash])
+}
+
+model Guest {
+  id       String    @id @default(cuid())
+  roomId   String
+  name     String?
+  joinedAt DateTime  @default(now())
+  leftAt   DateTime?
+  ip       String?
+
+  room Room @relation(fields: [roomId], references: [id], onDelete: Cascade)
+
+  @@index([roomId])
+}
+
+// ─── Admin & Audit ──────────────────────────────────────────────────────────
+
+model AdminAction {
+  id         String   @id @default(cuid())
+  actorId    String
+  targetType String
+  targetId   String
+  action     String
+  diff       Json?
+  createdAt  DateTime @default(now())
+
+  actor User @relation("AdminActor", fields: [actorId], references: [id])
+
+  @@index([actorId])
+  @@index([targetType, targetId])
+}
+
+model AuditEvent {
+  id        String   @id @default(cuid())
+  userId    String?
+  kind      String
+  ip        String?
+  ua        String?
+  meta      Json?
+  createdAt DateTime @default(now())
+
+  user User? @relation(fields: [userId], references: [id])
+
+  @@index([userId])
+  @@index([kind, createdAt])
+}
