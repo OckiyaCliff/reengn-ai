@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import bcrypt from "bcryptjs";
 import { prisma } from "@/lib/db";
-import { ensureBalance, grantTrialIfEligible } from "@/lib/ledger";
+import { ensureBalance } from "@/lib/ledger";
 import { z } from "zod";
 
 const schema = z.object({
@@ -46,12 +46,11 @@ export async function POST(req: NextRequest) {
       email: normalized,
       name: name || null,
       passwordHash,
-      status: "TRIAL",
+      status: "ACTIVE",
     },
   });
 
   await ensureBalance(user.id);
-  await grantTrialIfEligible(user.id);
 
   return NextResponse.json({ ok: true, userId: user.id });
 }

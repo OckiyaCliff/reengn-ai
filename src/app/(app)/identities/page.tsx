@@ -14,6 +14,10 @@ type Identity = {
   createdAt: string;
 };
 
+const MAX_BYTES = 4 * 1024 * 1024;
+const MIN_SIDE = 768;
+const ALLOWED_TYPES = new Set(["image/jpeg", "image/png", "image/webp"]);
+
 export default function IdentitiesPage() {
   const [identities, setIdentities] = useState<Identity[]>([]);
   const [loading, setLoading] = useState(true);
@@ -22,6 +26,12 @@ export default function IdentitiesPage() {
   const [name, setName] = useState("");
   const [manualConfirm, setManualConfirm] = useState(false);
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
+  const [pendingFile, setPendingFile] = useState<File | null>(null);
+  const [needsConfirm, setNeedsConfirm] = useState(false);
+  const [dimensions, setDimensions] = useState<{
+    width: number;
+    height: number;
+  } | null>(null);
 
   const refresh = useCallback(async () => {
     const res = await fetch("/api/identities");
@@ -36,24 +46,23 @@ export default function IdentitiesPage() {
     refresh();
   }, [refresh]);
 
-  async function onFile(file: File | null) {
-    if (!file) return;
-    setError("");
-    const objUrl = URL.createObjectURL(file);
-    setPreviewUrl(objUrl);
-    setUploading(true);
-    try {
-      const img = await loadImageFromFile(file);
-      let faceOk = false;
-      const check = await detectSingleFace(img);
-      if (check.ok) {
-        faceOk = true;
-      } else if (manualConfirm && check.count === -1) {
-        faceOk = true;
-      } else {
-        throw new Error(check.reason);
-      }
+  useEffect(() => {
+    return () => {
+      if (previewUrl) URL.revokeObjectURL(previewUrl);
+    };
+  }, [previewUrl]);
 
+  function clearPending() {
+    setPendingFile(null);
+    setNeedsConfirm(false);
+    setDimensions(null);
+    setPreviewUrl(null);
+  }
+
+  async function uploadFile(file: File, faceOk: boolean) {
+    setUploading(true);
+    setError("");
+    try {
       const fd = new FormData();
       fd.set("file", file);
       fd.set("name", name || file.name.replace(/\.[^.]+$/, "") || "Identity");
@@ -68,8 +77,61 @@ export default function IdentitiesPage() {
 
       setName("");
       setManualConfirm(false);
-      setPreviewUrl(null);
+      clearPending();
       await refresh();
+    } catch (err: any) {
+      setError(err.message ?? "Upload failed");
+    } finally {
+      setUploading(false);
+    }
+  }
+
+  async function onFile(file: File | null) {
+    if (!file) return;
+    setError("");
+    setPendingFile(null);
+    setNeedsConfirm(false);
+    setDimensions(null);
+
+    if (!ALLOWED_TYPES.has(file.type)) {
+      setError("Use a JPEG, PNG, or WebP portrait image.");
+      return;
+    }
+    if (file.size > MAX_BYTES) {
+      setError("Image must be 4 MB or smaller.");
+      return;
+    }
+
+    const objUrl = URL.createObjectURL(file);
+    setPreviewUrl(objUrl);
+    setUploading(true);
+    try {
+      const img = await loadImageFromFile(file);
+      const dims = { width: img.naturalWidth, height: img.naturalHeight };
+      setDimensions(dims);
+      if (Math.min(dims.width, dims.height) < MIN_SIDE) {
+        throw new Error(
+          `Image must be at least ${MIN_SIDE}px on its shortest side (got ${dims.width}×${dims.height}).`
+        );
+      }
+
+      const check = await detectSingleFace(img);
+      if (check.ok) {
+        await uploadFile(file, true);
+        return;
+      }
+
+      if (check.count === -1) {
+        if (manualConfirm) {
+          await uploadFile(file, true);
+        } else {
+          setPendingFile(file);
+          setNeedsConfirm(true);
+        }
+        return;
+      }
+
+      throw new Error(check.reason);
     } catch (err: any) {
       setError(err.message ?? "Upload failed");
     } finally {
@@ -150,24 +212,68 @@ export default function IdentitiesPage() {
                 <span className="w-3.5 h-3.5 rounded-full bg-white shadow" />
               </span>
               <span>
-                Manual single-face confirmation (for Firefox / Safari when browser
-                FaceDetector API is unavailable)
+                Skip prompt &amp; pre-confirm 1 clear face (used when browser
+                auto-scan is disabled)
               </span>
             </button>
 
-            <label className="group inline-flex cursor-pointer items-center gap-3 rounded-full bg-white text-black pl-5 pr-2 py-2 text-sm font-semibold hover:bg-zinc-200 tactile">
-              <span>{uploading ? "Validating & uploading…" : "Upload portrait"}</span>
-              <span className="h-7 w-7 rounded-full bg-black text-white flex items-center justify-center">
-                <Upload className="w-3.5 h-3.5" />
-              </span>
-              <input
-                type="file"
-                accept="image/jpeg,image/png,image/webp"
-                className="hidden"
-                disabled={uploading}
-                onChange={(e) => onFile(e.target.files?.[0] ?? null)}
-              />
-            </label>
+            <div className="flex flex-wrap items-center gap-3">
+              <label className="group inline-flex cursor-pointer items-center gap-3 rounded-full bg-white text-black pl-5 pr-2 py-2 text-sm font-semibold hover:bg-zinc-200 tactile">
+                <span>
+                  {uploading
+                    ? "Validating & uploading…"
+                    : pendingFile
+                    ? "Choose another portrait"
+                    : "Upload portrait"}
+                </span>
+                <span className="h-7 w-7 rounded-full bg-black text-white flex items-center justify-center">
+                  <Upload className="w-3.5 h-3.5" />
+                </span>
+                <input
+                  type="file"
+                  accept="image/jpeg,image/png,image/webp"
+                  className="hidden"
+                  disabled={uploading}
+                  onChange={(e) => {
+                    const f = e.target.files?.[0] ?? null;
+                    e.currentTarget.value = "";
+                    onFile(f);
+                  }}
+                />
+              </label>
+            </div>
+
+            {needsConfirm && pendingFile && (
+              <div className="rounded-2xl border border-emerald-500/30 bg-emerald-950/25 p-4 space-y-3">
+                <p className="text-xs text-emerald-100/90 leading-relaxed">
+                  Browser automatic face detection isn&apos;t active here (Chrome
+                  disables the experimental{" "}
+                  <code className="font-mono text-emerald-300">FaceDetector</code>{" "}
+                  API by default on Linux/some builds). Check the preview and
+                  confirm it shows{" "}
+                  <strong className="text-white">one clear frontal face</strong>.
+                </p>
+                <div className="flex flex-wrap items-center gap-2.5">
+                  <button
+                    type="button"
+                    disabled={uploading}
+                    onClick={() => uploadFile(pendingFile, true)}
+                    className="inline-flex items-center gap-2 rounded-full bg-emerald-500 text-black px-4 py-1.5 text-xs font-semibold hover:bg-emerald-400 disabled:opacity-50 cursor-pointer tactile"
+                  >
+                    <Check className="w-3.5 h-3.5" />
+                    Confirm 1 clear face &amp; upload
+                  </button>
+                  <button
+                    type="button"
+                    disabled={uploading}
+                    onClick={clearPending}
+                    className="rounded-full border border-white/15 px-3.5 py-1.5 text-xs text-zinc-300 hover:bg-white/5 cursor-pointer"
+                  >
+                    Cancel
+                  </button>
+                </div>
+              </div>
+            )}
 
             {error && (
               <p className="text-xs text-red-300 bg-red-950/50 border border-red-900/50 rounded-xl px-3.5 py-2.5">
@@ -179,12 +285,19 @@ export default function IdentitiesPage() {
           <div className="md:col-span-5 flex justify-center">
             <div className="w-48 h-48 rounded-3xl glass-panel flex flex-col items-center justify-center overflow-hidden relative">
               {previewUrl ? (
-                // eslint-disable-next-line @next/next/no-img-element
-                <img
-                  src={previewUrl}
-                  alt="Preview"
-                  className="w-full h-full object-cover"
-                />
+                <>
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img
+                    src={previewUrl}
+                    alt="Preview"
+                    className="w-full h-full object-cover"
+                  />
+                  {dimensions && (
+                    <span className="absolute bottom-2 right-2 rounded-full bg-black/75 border border-white/10 px-2 py-0.5 text-[10px] font-mono text-zinc-200">
+                      {dimensions.width}×{dimensions.height}
+                    </span>
+                  )}
+                </>
               ) : (
                 <div className="text-center p-4 space-y-2 text-zinc-500">
                   <UserCheck className="w-7 h-7 mx-auto opacity-60" />

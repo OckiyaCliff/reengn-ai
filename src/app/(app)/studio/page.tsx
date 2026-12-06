@@ -17,6 +17,8 @@ import { openControlSocket, type ControlConnection } from "@/lib/session/control
 import { joinViduRtc, type RtcSession } from "@/lib/session/rtc";
 import {
   captureVideoElement,
+  getDesktopBridge,
+  startDesktopVirtualCam,
   stopStream,
   type CaptureResult,
 } from "@/lib/virtual-camera";
@@ -65,8 +67,13 @@ export default function StudioPage() {
   const [error, setError] = useState("");
   const [log, setLog] = useState<string[]>([]);
   const [capture, setCapture] = useState<CaptureResult | null>(null);
+  const [isDesktop, setIsDesktop] = useState(false);
   const [preflightOk, setPreflightOk] = useState(false);
   const [costAck, setCostAck] = useState(false);
+
+  useEffect(() => {
+    setIsDesktop(Boolean(getDesktopBridge()));
+  }, []);
 
   const setPhase = useCallback((next: Phase) => {
     phaseRef.current = next;
@@ -325,19 +332,29 @@ export default function StudioPage() {
     rtcRef.current?.setMuted(next);
   }
 
-  function startVirtualCam() {
+  async function startVirtualCam() {
     const el = remoteRef.current;
     if (!el) return;
     try {
-      const result = captureVideoElement(el);
+      const result = isDesktop
+        ? await startDesktopVirtualCam(el)
+        : captureVideoElement(el);
       setCapture(result);
-      push(`Virtual cam capture ${result.width}x${result.height}`);
+      push(
+        result.mode === "desktop"
+          ? `Native Virtual Cam live (${result.width}x${result.height})`
+          : `Virtual cam capture ${result.width}x${result.height}`
+      );
     } catch (e: any) {
       push(e.message);
+      setError(e.message);
     }
   }
 
-  function stopVirtualCam() {
+  async function stopVirtualCam() {
+    if (capture?.stopDesktop) {
+      await capture.stopDesktop();
+    }
     stopStream(capture?.stream);
     setCapture(null);
   }
@@ -546,6 +563,16 @@ export default function StudioPage() {
               {muted ? <MicOff className="w-4 h-4 text-red-400" /> : <Mic className="w-4 h-4" />}
             </button>
 
+            {isDesktop && (
+              <button
+                type="button"
+                onClick={() => getDesktopBridge()?.openCompanion()}
+                className="inline-flex items-center gap-1.5 rounded-xl border border-white/10 bg-white/[0.04] px-3 py-2 text-xs font-medium text-zinc-300 hover:border-white/25 tactile cursor-pointer"
+              >
+                Cam Window
+              </button>
+            )}
+
             {!capture ? (
               <button
                 type="button"
@@ -554,7 +581,7 @@ export default function StudioPage() {
                 className="inline-flex items-center gap-1.5 rounded-xl border border-white/10 bg-white/[0.04] px-3.5 py-2 text-xs font-medium text-zinc-200 hover:border-white/25 disabled:opacity-35 tactile cursor-pointer"
               >
                 <Video className="w-3.5 h-3.5 text-[#e85d24]" />
-                <span>Virtual Cam</span>
+                <span>{isDesktop ? "Native Cam" : "Virtual Cam"}</span>
               </button>
             ) : (
               <button

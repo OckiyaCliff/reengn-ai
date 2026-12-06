@@ -61,12 +61,12 @@ export default function SignupPage() {
 
         <div className="glass-panel rounded-3xl p-6 sm:p-7 space-y-5">
           <div>
-            <div className="inline-flex items-center gap-1.5 rounded-full bg-emerald-500/10 border border-emerald-500/20 px-2.5 py-0.5 text-[11px] font-medium text-emerald-400 mb-2">
-              5.00 min free trial
+            <div className="inline-flex items-center gap-1.5 rounded-full bg-white/[0.06] border border-white/10 px-2.5 py-0.5 text-[11px] font-medium text-zinc-300 mb-2">
+              Pay-as-you-go · $0.45/min
             </div>
             <h1 className="text-2xl font-semibold tracking-tight">Create account</h1>
             <p className="text-zinc-400 text-sm mt-1">
-              No card required. Start streaming in seconds.
+              Prepaid studio minutes. No monthly subscription.
             </p>
           </div>
 

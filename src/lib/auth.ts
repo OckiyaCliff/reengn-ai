@@ -6,7 +6,7 @@ import CredentialsProvider from "next-auth/providers/credentials";
 import GoogleProvider from "next-auth/providers/google";
 import bcrypt from "bcryptjs";
 import { prisma } from "./db";
-import { grantTrialIfEligible, ensureBalance } from "./ledger";
+import { ensureBalance } from "./ledger";
 
 dns.setDefaultResultOrder("ipv4first");
 net.setDefaultAutoSelectFamily(false);
@@ -92,7 +92,7 @@ export const authOptions: NextAuthOptions = {
       }
       return session;
     },
-    async signIn({ user, account }) {
+    async signIn({ user }) {
       if (user.email) {
         const existing = await prisma.user.findUnique({
           where: { email: user.email.toLowerCase() },
@@ -100,9 +100,8 @@ export const authOptions: NextAuthOptions = {
         if (existing && (existing.status === "SUSPENDED" || existing.status === "CLOSED")) {
           return false;
         }
-        if (account?.provider === "google" && existing && !existing.trialUsedAt) {
+        if (existing) {
           await ensureBalance(existing.id);
-          await grantTrialIfEligible(existing.id);
         }
       }
       return true;
@@ -110,10 +109,14 @@ export const authOptions: NextAuthOptions = {
   },
   events: {
     async createUser({ user }) {
-      // Grant trial on OAuth registration
       if (user.id) {
         await ensureBalance(user.id);
-        await grantTrialIfEligible(user.id);
+        await prisma.user
+          .updateMany({
+            where: { id: user.id, status: "TRIAL" },
+            data: { status: "ACTIVE" },
+          })
+          .catch(() => {});
       }
     },
   },

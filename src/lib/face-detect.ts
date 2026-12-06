@@ -17,7 +17,7 @@ export async function detectSingleFace(
       ok: false,
       count: -1,
       reason:
-        "FaceDetector API not available in this browser. Use Chrome/Edge, or confirm manually that the photo shows exactly one clear face.",
+        "Automatic face scan is not enabled in this browser. Confirm below that your portrait shows one clear frontal face.",
       method: "facedetector",
     };
   }
@@ -46,11 +46,12 @@ export async function detectSingleFace(
       reason: `Found ${count} faces. Upload a photo with exactly one person.`,
       method: "facedetector",
     };
-  } catch (err: any) {
+  } catch {
     return {
       ok: false,
       count: -1,
-      reason: err?.message ?? "Face detection failed",
+      reason:
+        "Automatic face scan could not run in this browser. Confirm below that your portrait shows one clear frontal face.",
       method: "facedetector",
     };
   }

@@ -48,7 +48,7 @@ export function HeroShowcase() {
                 href="/signup"
                 className="group inline-flex items-center gap-3 rounded-full bg-white text-black pl-5 pr-2 py-2 text-sm font-semibold tactile hover:bg-zinc-200"
               >
-                <span>Start 5-min free trial</span>
+                <span>Create studio account</span>
                 <span className="h-7 w-7 rounded-full bg-black text-white flex items-center justify-center transition-transform group-hover:translate-x-0.5">
                   <ArrowRight className="w-3.5 h-3.5" />
                 </span>
@@ -220,20 +220,20 @@ export function HeroShowcase() {
           </div>
         </div>
 
-        {/* Card 3: Free Trial Gauge */}
+        {/* Card 3: Prepaid Packs Gauge */}
         <div className="bento-light rounded-3xl p-5 flex flex-col justify-between group">
           <div className="flex items-center justify-between text-xs text-zinc-500">
-            <span>Free Trial</span>
+            <span>Prepaid Packs</span>
             <CornerArrow className="text-zinc-700" />
           </div>
           <ArcGauge
-            percent={75}
+            percent={80}
             color="#e85d24"
-            value="5.00"
-            label="Minutes included"
+            value="30m"
+            label="Starter pack ($40.50)"
           />
           <div className="text-xs text-zinc-600 text-center">
-            Granted instantly on signup
+            Top up anytime · no subscription
           </div>
         </div>
 

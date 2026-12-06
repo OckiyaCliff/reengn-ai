@@ -1,0 +1,65 @@
+{
+  "name": "reengn-desktop",
+  "version": "0.1.0",
+  "private": true,
+  "description": "reengn desktop companion — studio shell + native virtual camera",
+  "main": "src/main.js",
+  "scripts": {
+    "start": "electron .",
+    "dev": "electron . --enable-logging",
+    "pack": "electron-builder --dir",
+    "dist": "electron-builder",
+    "dist:linux": "electron-builder --linux",
+    "dist:mac": "electron-builder --mac",
+    "dist:win": "electron-builder --win"
+  },
+  "build": {
+    "appId": "online.reengn.desktop",
+    "productName": "reengn",
+    "artifactName": "${productName}-${version}-${os}-${arch}.${ext}",
+    "directories": {
+      "output": "dist"
+    },
+    "files": [
+      "src/**/*",
+      "assets/**/*",
+      "package.json"
+    ],
+    "extraResources": [
+      {
+        "from": "native",
+        "to": "native"
+      },
+      {
+        "from": "scripts",
+        "to": "scripts"
+      }
+    ],
+    "mac": {
+      "category": "public.app-category.video",
+      "icon": "assets/icon.png",
+      "target": ["dmg", "zip"],
+      "hardenedRuntime": true,
+      "extendInfo": {
+        "NSCameraUsageDescription": "reengn uses your camera for real-time face-swap video calls.",
+        "NSMicrophoneUsageDescription": "reengn uses your microphone for live studio audio."
+      }
+    },
+    "win": {
+      "icon": "assets/icon.png",
+      "target": ["nsis", "portable"]
+    },
+    "linux": {
+      "icon": "assets/icon.png",
+      "target": ["AppImage", "deb"],
+      "category": "Video",
+      "synopsis": "Realtime AI Face-Swap Studio",
+      "description": "Desktop studio and native virtual camera bridge for reengn.online"
+    }
+  },
+  "dependencies": {},
+  "devDependencies": {
+    "electron": "^35.1.2",
+    "electron-builder": "^25.1.8"
+  }
+}

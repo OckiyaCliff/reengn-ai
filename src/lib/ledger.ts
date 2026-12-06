@@ -63,56 +63,6 @@ export async function appendLedgerEntry(params: {
   });
 }
 
-export async function grantTrialCredits(
-  userId: string,
-  minutes = Number(process.env.TRIAL_MINUTES ?? 5)
-) {
-  const safeMinutes = Number.isFinite(minutes) && minutes > 0 ? minutes : 5;
-  const hundredths = Math.round(safeMinutes * 100);
-  return appendLedgerEntry({
-    userId,
-    kind: "GRANT",
-    credits: hundredths,
-    meta: { reason: "trial", minutes: safeMinutes },
-  });
-}
-
-/**
- * Idempotently grant trial credits once per user.
- */
-export async function grantTrialIfEligible(
-  userId: string,
-  minutes = Number(process.env.TRIAL_MINUTES ?? 5)
-): Promise<boolean> {
-  const safeMinutes = Number.isFinite(minutes) && minutes > 0 ? minutes : 5;
-  const hundredths = Math.round(safeMinutes * 100);
-
-  return prisma.$transaction(async (tx) => {
-    const claimed = await tx.user.updateMany({
-      where: { id: userId, trialUsedAt: null },
-      data: { trialUsedAt: new Date(), status: "TRIAL" },
-    });
-    if (claimed.count === 0) return false;
-
-    await tx.ledgerEntry.create({
-      data: {
-        userId,
-        kind: "GRANT",
-        credits: hundredths,
-        meta: { reason: "trial", minutes: safeMinutes },
-      },
-    });
-
-    await tx.balance.upsert({
-      where: { userId },
-      create: { userId, creditsCached: hundredths },
-      update: { creditsCached: { increment: hundredths } },
-    });
-
-    return true;
-  });
-}
-
 export async function consumeSessionCredits(params: {
   userId: string;
   sessionId: string;

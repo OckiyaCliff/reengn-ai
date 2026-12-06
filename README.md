@@ -26,7 +26,7 @@ pnpm dev
 
 | Area | Status |
 |------|--------|
-| Auth + Google OAuth + trial grant | Yes |
+| Auth + Google OAuth + ledger wallet | Yes |
 | Identity upload + face check + Neon Object Storage (`uploads`) | Yes |
 | Session create (real image_url, RTC persist) | Yes |
 | Control WS + billing on `conn_init_ack` | Yes |
