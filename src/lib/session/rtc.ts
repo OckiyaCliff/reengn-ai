@@ -113,9 +113,11 @@ export async function joinViduRtc(params: RtcJoinParams): Promise<RtcSession> {
   return {
     leave: async () => {
       try {
-        await engine.unpublishLocalVideoStream?.(false);
+        await engine.publishLocalVideoStream?.(false);
+        await engine.publishLocalAudioStream?.(false);
         await engine.leaveChannel?.();
         await engine.stopPreview?.();
+        await engine.destroy?.();
       } catch {
         /* ignore */
       }

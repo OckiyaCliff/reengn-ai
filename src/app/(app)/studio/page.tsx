@@ -178,9 +178,12 @@ export default function StudioPage() {
   }
 
   const endCall = useCallback(
-    async (reason = "user") => {
-      if (phaseRef.current === "ending" || phaseRef.current === "ended") return;
-      setPhase("ending");
+    async (reason = "user", opts?: { keepError?: boolean }) => {
+      if (phaseRef.current === "ending") return;
+      if (phaseRef.current === "ended" && !opts?.keepError) return;
+      if (!opts?.keepError) {
+        setPhase("ending");
+      }
       stopTimers();
       controlRef.current?.hangup();
       controlRef.current?.close();
@@ -195,6 +198,7 @@ export default function StudioPage() {
         : 0;
 
       if (sid) {
+        sessionIdRef.current = null;
         try {
           const res = await fetch("/api/session/end", {
             method: "POST",
@@ -202,6 +206,16 @@ export default function StudioPage() {
             body: JSON.stringify({ sessionId: sid, reason }),
           });
           const data = await res.json().catch(() => ({}));
+          if (data.viduCloseReason) {
+            push(`Vidu close_reason: ${data.viduCloseReason}`);
+            if (opts?.keepError) {
+              setError((prev) =>
+                prev
+                  ? `${prev} (reason: ${data.viduCloseReason})`
+                  : `Session ended: ${data.viduCloseReason}`
+              );
+            }
+          }
           if (typeof data.billedSeconds === "number") {
             push(`Ended (${reason}) — billed ${data.billedSeconds}s`);
           } else {
@@ -210,16 +224,24 @@ export default function StudioPage() {
         } catch {
           push(`Ended (${reason}) — ${finalElapsed}s`);
         }
-        sessionIdRef.current = null;
       }
 
-      setPhase("ended");
+      if (!opts?.keepError) {
+        setPhase("ended");
+      }
       refreshMeta();
     },
     [push, refreshMeta, setPhase, stopPreflightStream, stopTimers]
   );
 
   async function goLive() {
+    if (
+      phaseRef.current === "creating" ||
+      phaseRef.current === "connecting" ||
+      phaseRef.current === "live"
+    ) {
+      return;
+    }
     if (!identityId) {
       setError("Select an identity first");
       return;
@@ -232,6 +254,12 @@ export default function StudioPage() {
       setError("Run preflight first");
       return;
     }
+
+    stopTimers();
+    controlRef.current?.close();
+    controlRef.current = null;
+    await rtcRef.current?.leave().catch(() => {});
+    rtcRef.current = null;
 
     setPhase("creating");
     setError("");
@@ -274,10 +302,13 @@ export default function StudioPage() {
                 });
                 if (hb.status === 409) {
                   const hbData = await hb.json().catch(() => ({}));
-                  if (hbData.ended) {
-                    push("Credit / session limit reached");
-                    void endCall("cap_reached");
-                  }
+                  stopTimers();
+                  push(
+                    hbData.ended
+                      ? "Credit / session limit reached"
+                      : "Session ended on server"
+                  );
+                  void endCall(hbData.ended ? "cap_reached" : "remote");
                 }
               } catch {
                 /* retry next interval */
@@ -285,6 +316,7 @@ export default function StudioPage() {
             }, 15000);
 
             stopPreflightStream();
+            await new Promise((r) => setTimeout(r, 150));
 
             try {
               if (!data.rtc?.token || !data.renderUid) {
@@ -311,7 +343,7 @@ export default function StudioPage() {
             setError(`${code}: ${message}`);
             setPhase("error");
             stopTimers();
-            void endCall("ws_error");
+            void endCall("ws_error", { keepError: true });
           },
           onHangup: () => {
             push("Remote hangup");

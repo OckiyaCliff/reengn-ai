@@ -1,6 +1,6 @@
 import { prisma } from "@/lib/db";
 import { consumeSessionCredits, appendLedgerEntry } from "@/lib/ledger";
-import { endRealtimeSession } from "@/lib/vidu";
+import { endRealtimeSession, getRealtimeSessionStatus } from "@/lib/vidu";
 import { chargeCentsForSeconds } from "@/lib/pricing";
 
 /**
@@ -49,7 +49,12 @@ export async function endSessionInternal(params: {
     return { ok: true as const, alreadyEnded: true };
   }
 
+  let viduCloseReason: string | null = null;
   if (live.liveId) {
+    if (params.reason === "ws_error" || params.reason === "remote") {
+      const st = await getRealtimeSessionStatus(live.liveId);
+      viduCloseReason = st?.close_reason ?? null;
+    }
     await endRealtimeSession(live.liveId).catch(console.error);
   }
 
@@ -92,5 +97,6 @@ export async function endSessionInternal(params: {
     billedSeconds,
     costCents,
     userId: live.userId,
+    viduCloseReason,
   };
 }

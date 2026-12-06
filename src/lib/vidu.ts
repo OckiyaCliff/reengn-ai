@@ -97,6 +97,45 @@ export async function createRealtimeSession(params: {
 }
 
 /**
+ * Fetch current Vidu live session metadata (best-effort) to surface close_reason on errors.
+ */
+export async function getRealtimeSessionStatus(liveId: string): Promise<{
+  status?: string;
+  close_reason?: string;
+} | null> {
+  if (!VIDU_API_KEY || !liveId) return null;
+  const authHeader = `Token ${
+    VIDU_API_KEY.startsWith("Token ") ? VIDU_API_KEY.slice(6) : VIDU_API_KEY
+  }`;
+  const urls = [
+    `${VIDU_API_BASE}/live/v1/lives/${encodeURIComponent(liveId)}`,
+    `${VIDU_API_BASE}/live/s_editing/realtime/${encodeURIComponent(liveId)}`,
+  ];
+  for (const url of urls) {
+    try {
+      const res = await fetch(url, {
+        headers: { Authorization: authHeader },
+      });
+      if (!res.ok) continue;
+      const json = (await res.json()) as any;
+      const live = json?.live ?? json;
+      if (live && typeof live === "object") {
+        return {
+          status: typeof live.status === "string" ? live.status : undefined,
+          close_reason:
+            typeof live.close_reason === "string" && live.close_reason
+              ? live.close_reason
+              : undefined,
+        };
+      }
+    } catch {
+      /* try next shape */
+    }
+  }
+  return null;
+}
+
+/**
  * Hangup / end a live session on Vidu side.
  * Idempotent — safe to call multiple times.
  */
