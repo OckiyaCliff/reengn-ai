@@ -3,6 +3,9 @@
   "version": "0.1.0",
   "private": true,
   "description": "reengn desktop companion — studio shell + native virtual camera",
+  "author": "reengn <support@reengn.online>",
+  "homepage": "https://reengn.online",
+  "license": "UNLICENSED",
   "main": "src/main.js",
   "scripts": {
     "start": "electron .",
@@ -48,6 +51,9 @@
     "win": {
       "icon": "assets/icon.png",
       "target": ["nsis", "portable"]
+    },
+    "portable": {
+      "artifactName": "${productName}-${version}-${os}-${arch}-portable.${ext}"
     },
     "linux": {
       "icon": "assets/icon.png",

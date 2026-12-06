@@ -85,17 +85,20 @@ function createMainWindow() {
 
   mainWindow.loadURL(studioUrl);
 
-  mainWindow.webContents.on("did-fail-load", (_e, errorCode, errorDesc, validatedURL) => {
-    // Ignore benign redirects / aborts (-3)
-    if (errorCode === -3) return;
-    if (validatedURL && !validatedURL.startsWith("data:")) {
-      mainWindow.loadURL(
-        `data:text/html;charset=utf-8,${encodeURIComponent(
-          buildOfflineHtml(studioUrl, `${errorDesc} (${errorCode})`)
-        )}`
-      );
+  mainWindow.webContents.on(
+    "did-fail-load",
+    (_e, errorCode, errorDesc, validatedURL, isMainFrame) => {
+      // Ignore subframes and benign redirects / aborts (-3)
+      if (!isMainFrame || errorCode === -3) return;
+      if (validatedURL && !validatedURL.startsWith("data:")) {
+        mainWindow.loadURL(
+          `data:text/html;charset=utf-8,${encodeURIComponent(
+            buildOfflineHtml(studioUrl, `${errorDesc} (${errorCode})`)
+          )}`
+        );
+      }
     }
-  });
+  );
 
   mainWindow.webContents.setWindowOpenHandler(({ url }) => {
     if (isInAppUrl(url)) {
