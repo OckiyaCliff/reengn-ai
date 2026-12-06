@@ -10,8 +10,19 @@
 const VIDU_API_BASE = process.env.VIDU_API_BASE ?? "https://api.vidu.com";
 const VIDU_API_KEY = process.env.VIDU_API_KEY;
 
+export type ViduLiveInfo = {
+  id: string;
+  stream_url?: string;
+  status?: string;
+  call_mode?: string;
+  model?: string;
+  resolution?: string;
+  [key: string]: unknown;
+};
+
 export type ViduCreateResponse = {
-  live: string; // live_id
+  live: string | ViduLiveInfo;
+  liveId: string;
   client_secret: string;
   rtc: {
     token: string;
@@ -19,6 +30,26 @@ export type ViduCreateResponse = {
   };
   render_uid: string;
 };
+
+export function extractViduLiveId(raw: {
+  live?: string | { id?: unknown } | null;
+  live_id?: unknown;
+  id?: unknown;
+}): string {
+  if (typeof raw?.live === "string" && raw.live.trim()) {
+    return raw.live.trim();
+  }
+  if (raw?.live && typeof raw.live === "object" && typeof raw.live.id === "string" && raw.live.id.trim()) {
+    return raw.live.id.trim();
+  }
+  if (typeof raw?.live_id === "string" && raw.live_id.trim()) {
+    return raw.live_id.trim();
+  }
+  if (typeof raw?.id === "string" && raw.id.trim()) {
+    return raw.id.trim();
+  }
+  return "";
+}
 
 export type ViduError = {
   code: string;
@@ -50,7 +81,19 @@ export async function createRealtimeSession(params: {
     throw new Error(`Vidu create failed (${res.status}): ${body}`);
   }
 
-  return res.json() as Promise<ViduCreateResponse>;
+  const data = (await res.json()) as Omit<ViduCreateResponse, "liveId"> & {
+    live_id?: string;
+    id?: string;
+  };
+  const liveId = extractViduLiveId(data);
+  if (!liveId) {
+    throw new Error("Vidu response missing live.id");
+  }
+
+  return {
+    ...data,
+    liveId,
+  };
 }
 
 /**

@@ -50,3 +50,5 @@ prisma/*.db-journal
 # desktop app build artifacts
 desktop/node_modules/
 desktop/dist/
+__pycache__/
+*.pyc

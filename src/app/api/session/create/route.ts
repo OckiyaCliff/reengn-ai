@@ -118,13 +118,13 @@ export async function POST(req: NextRequest) {
       imageUrl,
       editingType: identity.defaultEditing ?? "subject_replacement",
     });
-    createdLiveId = vidu.live;
+    createdLiveId = vidu.liveId;
 
     const liveSession = await prisma.liveSession.create({
       data: {
         userId,
         identityId,
-        liveId: vidu.live,
+        liveId: vidu.liveId,
         connId,
         renderUid: vidu.render_uid,
         clientSecret: vidu.client_secret,
@@ -151,14 +151,14 @@ export async function POST(req: NextRequest) {
       "wss"
     );
     const wsUrl = `${host}/live/ws/live/connect?live_id=${encodeURIComponent(
-      vidu.live
+      vidu.liveId
     )}&conn_id=${encodeURIComponent(connId)}&client_secret=${encodeURIComponent(
       vidu.client_secret
     )}`;
 
     return NextResponse.json({
       sessionId: liveSession.id,
-      liveId: vidu.live,
+      liveId: vidu.liveId,
       connId,
       clientSecret: vidu.client_secret,
       wsUrl,
