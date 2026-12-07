@@ -110,11 +110,23 @@ export async function POST(req: NextRequest) {
   }
 
   const imageUrl = await getImageUrlForVidu(identity.sourceKey, 900);
+  if (
+    imageUrl.startsWith("http://localhost") ||
+    imageUrl.startsWith("http://127.0.0.1")
+  ) {
+    return NextResponse.json(
+      {
+        error:
+          "Portrait is stored locally only and not reachable by Vidu. Configure Neon Object Storage (AWS_* env vars) and re-upload this identity.",
+      },
+      { status: 502 }
+    );
+  }
   try {
     const probe = await fetch(imageUrl, {
       method: "GET",
       headers: { Range: "bytes=0-15" },
-      signal: AbortSignal.timeout(5000),
+      signal: AbortSignal.timeout(8000),
     });
     await probe.body?.cancel();
     if (!probe.ok && probe.status !== 206) {
@@ -125,14 +137,9 @@ export async function POST(req: NextRequest) {
         { status: 502 }
       );
     }
-  } catch {
-    return NextResponse.json(
-      {
-        error:
-          "Could not verify portrait image URL for Vidu. Re-upload this identity or check Neon Object Storage config.",
-      },
-      { status: 502 }
-    );
+  } catch (probeErr: any) {
+    // Do not block Vidu session creation on slow local network timeouts; Vidu fetches imageUrl directly from cloud.
+    console.warn("Portrait probe skipped:", probeErr?.message ?? probeErr);
   }
   const connId = randomUUID();
 
