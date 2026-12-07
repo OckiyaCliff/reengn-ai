@@ -110,6 +110,30 @@ export async function POST(req: NextRequest) {
   }
 
   const imageUrl = await getImageUrlForVidu(identity.sourceKey, 900);
+  try {
+    const probe = await fetch(imageUrl, {
+      method: "GET",
+      headers: { Range: "bytes=0-15" },
+      signal: AbortSignal.timeout(5000),
+    });
+    await probe.body?.cancel();
+    if (!probe.ok && probe.status !== 206) {
+      return NextResponse.json(
+        {
+          error: `Identity portrait is unreachable from storage (${probe.status}). Re-upload this identity and retry.`,
+        },
+        { status: 502 }
+      );
+    }
+  } catch {
+    return NextResponse.json(
+      {
+        error:
+          "Could not verify portrait image URL for Vidu. Re-upload this identity or check Neon Object Storage config.",
+      },
+      { status: 502 }
+    );
+  }
   const connId = randomUUID();
 
   let createdLiveId: string | null = null;

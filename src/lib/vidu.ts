@@ -59,6 +59,7 @@ export type ViduError = {
 export async function createRealtimeSession(params: {
   imageUrl: string; // public presigned URL
   editingType?: string;
+  resolution?: "540p" | "720p" | "1080p" | "2K";
 }): Promise<ViduCreateResponse> {
   if (!VIDU_API_KEY) {
     throw new Error("VIDU_API_KEY is not configured");
@@ -73,6 +74,7 @@ export async function createRealtimeSession(params: {
     body: JSON.stringify({
       image_url: params.imageUrl,
       editing_type: params.editingType ?? "subject_replacement",
+      resolution: params.resolution ?? "540p",
     }),
   });
 
